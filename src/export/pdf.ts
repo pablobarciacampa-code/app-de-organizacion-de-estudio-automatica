@@ -1,3 +1,4 @@
+import { download } from './exporters';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { AppState, Plan, PlanItem } from '../planner/types';
@@ -14,7 +15,7 @@ function rowFor(state: AppState, i: PlanItem): string[] {
 export function exportPDF(plan: Plan, state: AppState, includeFixed = false) {
   const doc = new jsPDF({ format: 'a4', unit: 'mm' });
   doc.setFont('times', 'normal');
-  if (!plan.days.length) { doc.text('No hay plan.', 20, 20); doc.save('plan-estudio.pdf'); return; }
+  if (!plan.days.length) { doc.text('No hay plan.', 20, 20); return download('plan-estudio.pdf', doc.output('arraybuffer'), 'application/pdf'); }
   let first = true;
   for (let mon = mondayOf(plan.from); mon <= plan.to; mon = addDays(mon, 7)) {
     const sun = addDays(mon, 6);
@@ -44,5 +45,5 @@ export function exportPDF(plan: Plan, state: AppState, includeFixed = false) {
       margin: { left: 14, right: 14 },
     });
   }
-  doc.save('plan-estudio.pdf');
+  return download('plan-estudio.pdf', doc.output('arraybuffer'), 'application/pdf');
 }

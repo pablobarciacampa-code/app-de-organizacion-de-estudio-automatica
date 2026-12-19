@@ -2,19 +2,27 @@ import type { AppState, Plan } from '../planner/types';
 import { PLACE_LABEL } from '../planner/types';
 import { toHHMM } from '../planner/dates';
 import { normalize } from '../db';
+import { claudeCap, inClaude } from '../claude';
 
-export function download(name: string, data: BlobPart, type: string) {
+/** Descarga un archivo. Dentro de Claude usa su permiso de descargas (pide confirmación); fuera, el navegador. */
+export async function download(name: string, data: BlobPart, type: string): Promise<boolean> {
+  if (inClaude()) {
+    const dl = await claudeCap<{ save: (r: { filename: string; data: Blob }) => Promise<unknown> }>('downloads');
+    if (!dl) return false;
+    try { await dl.save({ filename: name, data: new Blob([data], { type }) }); return true; } catch { return false; }
+  }
   const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
 }
 
 // ---------- JSON ----------
-export function exportJSON(state: AppState) {
-  download(`estudio-copia-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(state, null, 2), 'application/json');
+export function exportJSON(state: AppState, name?: string) {
+  return download(name ?? `estudio-copia-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(state, null, 2), 'application/json');
 }
 
 export async function importJSON(file: File): Promise<AppState> {

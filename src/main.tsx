@@ -5,7 +5,10 @@ import './index.css';
 import App from './App';
 import { StoreProvider } from './store';
 
-registerSW({ immediate: true });
+import { inClaude } from './claude';
+
+// Dentro de Claude no hay service worker (el marco no lo permite); fuera, sí (app instalable y sin conexión).
+if (!inClaude()) { try { registerSW({ immediate: true }); } catch { /* nada */ } }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

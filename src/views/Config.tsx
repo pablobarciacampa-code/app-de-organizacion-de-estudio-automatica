@@ -40,11 +40,21 @@ export default function Config() {
 }
 
 // ---------- Datos ----------
+const SYNC_TEXT: Record<string, string> = {
+  local: 'Datos guardados en este navegador.',
+  conectando: 'Conectando con tu cuenta de Claude…',
+  nube: '☁️ Guardado en tu cuenta de Claude.',
+  guardando: '☁️ Guardando en tu cuenta de Claude…',
+  'sin-conexion': '⚠️',
+  error: '⚠️',
+};
+
 function Datos() {
-  const { state, plan, replace, toast } = useStore();
+  const { state, plan, replace, toast, sync } = useStore();
   const file = useRef<HTMLInputElement>(null);
   return (
     <Section title="Exportar e importar" open>
+      <p className="text-sm text-slate-600" aria-live="polite">{SYNC_TEXT[sync.status]}{sync.detail ? ` ${sync.detail}` : ''}</p>
       <div className="flex flex-wrap gap-2">
         <Btn onClick={() => exportPDF(plan, state)}>📄 Plan en PDF</Btn>
         <Btn onClick={() => exportPDF(plan, state, true)}>📄 PDF con bloques fijos</Btn>

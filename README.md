@@ -62,3 +62,14 @@ El algoritmo está en `src/planner/` (funciones puras, con tests en `src/planner
 5. Si no cabe todo, avisa de lo que falta por asignatura y propone qué recortar.
 
 Los supuestos que he tenido que hacer están en [SUPUESTOS.md](SUPUESTOS.md).
+
+## Datos en la nube de Claude
+
+Si abres la app dentro de Claude (app anclada «Plan de estudio»), los datos se guardan en tu cuenta de Claude. Así Claude puede leerlos y cambiarlos desde tus proyectos.
+
+- La copia del navegador queda solo como caché para trabajar sin conexión.
+- La primera vez, la app hace una copia de seguridad y sube tus datos.
+
+La ruta y el formato del documento están en [ESQUEMA-NUBE.md](ESQUEMA-NUBE.md).
+
+Si abres la app desde GitHub Pages o desde el icono del iPhone, sigue guardando solo en ese navegador.
