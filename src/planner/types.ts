@@ -117,6 +117,9 @@ export interface Pin {
   /** minutos desde medianoche */
   start: number;
   minutes: number;
+  /** Solo para trozos que la app crea sola a partir de lo marcado hoy (no se guardan): clave del bloque original */
+  key?: string;
+  virtual?: boolean;
 }
 
 export interface Settings {
@@ -136,7 +139,15 @@ export interface Settings {
 }
 
 export type CheckStatus = 'hecha' | 'medias' | 'no';
-export interface Check { status: CheckStatus; /** minutos que faltan (A medias) */ missing?: number }
+export interface Check {
+  status: CheckStatus;
+  /** minutos que faltan (A medias) */
+  missing?: number;
+  /** Duración completa del bloque cuando se marcó, su unidad y su hora (para replanificar en el momento) */
+  minutes?: number;
+  unitId?: string;
+  start?: number;
+}
 
 export interface DayLogItem {
   key: string;
@@ -171,6 +182,8 @@ export interface AppState {
   logs: Record<ISODate, DayLog>;
   checks: Record<ISODate, Record<string, Check>>;
   weekTests: Record<ISODate, string>;
+  /** Minuto del día desde el que se ha replanificado hoy (al marcar «No hecha»/«A medias» o pulsar «Replanificar») */
+  replanAt?: Record<ISODate, number>;
 }
 
 // ---- Salida del planificador ----
@@ -194,6 +207,8 @@ export interface PlanItem {
   part?: number;
   /** Fijada con candado */
   pinId?: string;
+  /** Trozo ya hecho hoy (marcado Hecha o A medias): dura lo que se hizo */
+  virtual?: boolean;
 }
 
 export type DayMode = 'normal' | 'libre' | 'manana' | 'vispera' | 'examen' | 'torcido';

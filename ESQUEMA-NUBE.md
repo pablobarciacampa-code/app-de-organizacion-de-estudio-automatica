@@ -41,7 +41,8 @@ La app tampoco pisa los cambios de Claude. Antes de guardar, vuelve a leer el do
 | `pins[]` | Bloques de estudio fijados con candado (ver abajo). |
 | `settings` | `{minChunk, weeklyMinHours, crookedMinutes, eveMaxMinutes, eveExclusive, homeOrder: [subjectId…], morningUntil: "14:00"}` |
 | `logs{fecha}` | Balance de la noche de cada día: `{date, crooked, closed, plannedMinutes, studiedMinutes, note, items: [{key, unitId?, subjectId?, title, plannedMinutes, doneMinutes}]}`. |
-| `checks{fecha}{clave}` | Marcas de la pantalla Hoy: `{status: "hecha"\|"medias"\|"no", missing?}`. `clave` es la clave del bloque, por ejemplo `2026-12-21-540-ppt-t1`. Si el documento crece mucho, la app borra las marcas de más de 45 días. |
+| `checks{fecha}{clave}` | Marcas de la pantalla Hoy: `{status: "hecha"\|"medias"\|"no", missing?, minutes?, unitId?, start?}`. `clave` es la clave del bloque, por ejemplo `2026-12-21-540-ppt-t1` (fecha-minuto-unidad). `minutes` es la duración del bloque cuando se marcó. Si el documento crece mucho, la app borra las marcas de más de 45 días. |
+| `replanAt{fecha}` | Minuto del día desde el que se ha replanificado ese día. Lo pone la app al marcar «No hecha» o «A medias», o al pulsar «Replanificar». Nada nuevo se coloca antes de esa hora. |
 | `weekTests{lunes}` | Objetivos: la «prueba del domingo» de cada semana, con clave = fecha del lunes. |
 
 ### `units[]`: unidad de estudio
@@ -61,6 +62,15 @@ La app tampoco pisa los cambios de Claude. Antes de guardar, vuelve a leer el do
 
 - `kind: "estudio"` es un **hueco** donde el planificador coloca unidades. Lleva `place` (`casa` o `fuera`) y, si se quiere, `placeName`.
 - `kind: "fijo"` es una actividad que nunca se pisa: misa, fútbol, clase…
+
+### Lo marcado hoy cuenta en el momento
+
+Mientras el día no está cerrado, la app replanifica con las marcas de hoy sin esperar al Balance:
+
+- **Hecha / A medias:** lo hecho queda fijo donde estaba y lo que falta se vuelve a colocar.
+- **No hecha:** la unidad se vuelve a colocar en otro momento, nunca en ese hueco.
+
+Para decir que algo de hoy no se hizo, añade en `checks[hoy]` la clave del bloque con `{status:"no", minutes, unitId, start}` y pon `replanAt[hoy]` = minuto actual.
 
 ### El plan día a día no se guarda
 

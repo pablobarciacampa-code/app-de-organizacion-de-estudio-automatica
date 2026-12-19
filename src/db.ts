@@ -76,5 +76,6 @@ export function normalize(s: AppState): AppState {
     logs: s.logs ?? {},
     checks: s.checks ?? {},
     weekTests: s.weekTests ?? {},
+    replanAt: s.replanAt ?? {},
   };
 }

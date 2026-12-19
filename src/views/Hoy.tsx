@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useStore } from '../store';
-import { addDays, longDate } from '../planner/dates';
+import { addDays, longDate, shortDate, toHHMM } from '../planner/dates';
 import { closeDay, reopenDay, setCrooked } from '../planner/balance';
-import { isStudy, planMinutes } from '../planner/planner';
-import type { Check, PlanDay, PlanItem } from '../planner/types';
+import { generatePlan, isStudy, parseItemKey, planMinutes } from '../planner/planner';
+import type { AppState, Check, PlanDay, PlanItem } from '../planner/types';
 import { Btn, Card, MODE_LABEL, hm, placeText, range, subjectColor, subjectShort } from '../ui';
 
 export default function Hoy() {
@@ -15,11 +15,44 @@ export default function Hoy() {
   const checks = state.checks[date] ?? {};
   const missing = plan.stats.filter((s) => s.missingMinutes > 0);
 
-  const setCheck = (key: string, c: Check | null) => update((s) => {
-    const dayChecks = { ...(s.checks[date] ?? {}) };
-    if (c) dayChecks[key] = c; else delete dayChecks[key];
-    return { ...s, checks: { ...s.checks, [date]: dayChecks } };
-  });
+  const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  /** Hoy: marcar «No hecha» o «A medias» replanifica desde este momento. */
+  const withReplan = (s: AppState): AppState =>
+    date === today ? { ...s, replanAt: { ...(s.replanAt ?? {}), [today]: Math.max(nowMin(), s.replanAt?.[today] ?? 0) } } : s;
+
+  /** Dice dónde ha ido a parar lo que falta de una unidad. */
+  const whereNext = (s: AppState, unitId: string, title: string) => {
+    const p = generatePlan(s, today);
+    const next = p.days.flatMap((d) => d.items).find((i) => i.unitId === unitId && !i.virtual);
+    toast(next
+      ? `«${title}» se ha vuelto a colocar: ${next.date === today ? 'hoy' : shortDate(next.date)} a las ${toHHMM(next.start)}`
+      : `«${title}» no cabe antes del examen: mira «Asignaturas»`);
+  };
+
+  const setCheck = (item: PlanItem, c: Check | null) => {
+    const key = item.key;
+    const prev = checks[key];
+    const full = item.virtual ? (prev?.minutes ?? item.end - item.start) : item.end - item.start;
+    const pk = parseItemKey(date, key);
+    const info = item.unitId && pk ? { minutes: full, unitId: item.unitId, start: pk.start } : {};
+    const replan = !!c && c.status !== 'hecha' && !!item.unitId;
+    let next: AppState | null = null;
+    update((s) => {
+      const dayChecks = { ...(s.checks[date] ?? {}) };
+      if (c) dayChecks[key] = { ...c, ...info }; else delete dayChecks[key];
+      const n = { ...s, checks: { ...s.checks, [date]: dayChecks } };
+      next = replan ? withReplan(n) : n;
+      return next;
+    });
+    if (replan && next && item.unitId) whereNext(next, item.unitId, item.title);
+  };
+  /** Bloques marcados «No hecha» hoy: ya no están en el plan de hoy, se han vuelto a colocar. */
+  const notDone = Object.entries(checks).filter(([k, c]) => c.status === 'no' && !day?.items.some((i) => i.key === k))
+    .map(([k, c]) => {
+      const pk = parseItemKey(date, k);
+      const u = state.units.find((x) => x.id === (c.unitId ?? pk?.unitId));
+      return u && pk ? { key: k, start: pk.start, minutes: c.minutes, title: u.title, subjectId: u.subjectId } : null;
+    }).filter((x): x is NonNullable<typeof x> => !!x);
 
   return (
     <div className="space-y-4">
@@ -52,11 +85,30 @@ export default function Hoy() {
           {MODE_LABEL[day.mode] && <div className="rounded-xl bg-amber-100 px-4 py-2 font-medium text-amber-900">{MODE_LABEL[day.mode]}</div>}
           <div className="space-y-2">
             {day.items.length === 0 && <Card>Sin bloques este día.</Card>}
-            {day.items.map((i) => <ItemRow key={i.key} item={i} check={checks[i.key]} onCheck={(c) => setCheck(i.key, c)} />)}
+            {day.items.map((i) => <ItemRow key={i.key} item={i} check={checks[i.key]} onCheck={(c) => setCheck(i, c)} />)}
           </div>
+          {notDone.length > 0 && (
+            <div className="space-y-1">
+              <div className="text-sm font-medium text-slate-500">No hecho hoy (ya está recolocado en otro momento)</div>
+              {notDone.map((n) => (
+                <div key={n.key} className="flex flex-wrap items-center gap-x-3 rounded-xl bg-slate-100 px-4 py-2 text-slate-500">
+                  <span className="w-28 shrink-0 tabular-nums line-through">{toHHMM(n.start)}{n.minutes ? `–${toHHMM(n.start + n.minutes)}` : ''}</span>
+                  <span className="flex-1 line-through">{n.subjectId ? `${subjectShort(state, n.subjectId)} · ` : ''}{n.title}</span>
+                  <Btn variant="ghost" onClick={() => update((s) => {
+                    const dc = { ...(s.checks[date] ?? {}) }; delete dc[n.key];
+                    return { ...s, checks: { ...s.checks, [date]: dc } };
+                  })}>Deshacer</Btn>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="flex flex-wrap gap-2 pt-2">
             <Btn variant="primary" className="flex-1 py-3 text-lg" onClick={() => setBalance(true)}>🌙 Balance de la Noche</Btn>
-            <Btn onClick={() => toast('Plan recalculado con lo hecho y lo fijado')}>↻ Replanificar</Btn>
+            <Btn onClick={() => {
+              if (date !== today) { toast('Solo se puede replanificar el día de hoy'); return; }
+              update(withReplan);
+              toast(`Replanificado desde las ${toHHMM(nowMin())}: lo que no has marcado como hecho antes de esta hora se vuelve a colocar`);
+            }}>↻ Replanificar</Btn>
           </div>
           {balance && <Balance day={day} onClose={() => setBalance(false)} onDone={() => {
             setBalance(false);
@@ -78,7 +130,8 @@ function ItemRow({ item, check, onCheck }: { item: PlanItem; check?: Check; onCh
   const fixed = item.kind === 'fijo';
   const exam = item.kind === 'examen';
   const color = item.kind === 'recurrente' ? '#0f766e' : subjectColor(state, item.subjectId);
-  const len = item.end - item.start;
+  // En un trozo ya hecho hoy, la duración completa es la del bloque original
+  const len = item.virtual ? (check?.minutes ?? item.end - item.start) : item.end - item.start;
 
   if (fixed) {
     return (
@@ -128,6 +181,7 @@ function ItemRow({ item, check, onCheck }: { item: PlanItem; check?: Check; onCh
 export function doneFromCheck(item: PlanItem, c?: Check): number {
   const len = item.end - item.start;
   if (!c) return 0;
+  if (item.virtual) return c.status === 'no' ? 0 : len; // ya dura justo lo hecho
   if (c.status === 'hecha') return len;
   if (c.status === 'medias') return Math.max(0, len - (c.missing ?? 0));
   return 0;

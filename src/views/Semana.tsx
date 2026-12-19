@@ -88,7 +88,7 @@ function DayColumn({ day, showFixed, onMove }: { day: PlanDay; showFixed: boolea
 function Chip({ item, onMove }: { item: PlanItem; onMove: (i: PlanItem) => void }) {
   const { state, update } = useStore();
   const color = item.kind === 'recurrente' ? '#0f766e' : subjectColor(state, item.subjectId);
-  const movable = item.kind === 'unidad';
+  const movable = item.kind === 'unidad' && !item.virtual;
   return (
     <div draggable={movable} onDragStart={(e) => e.dataTransfer.setData('text/plain', item.key)}
       className={`rounded-lg border-l-[6px] bg-slate-50 px-2 py-1 text-sm text-slate-900 ${movable ? 'cursor-grab' : ''} ${item.kind === 'examen' ? 'ring-2 ring-red-500' : ''}`}

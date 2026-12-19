@@ -31,6 +31,8 @@ CÓMO ES EL DOCUMENTO DEL PLAN (lo importante)
   - pins[]: bloque concreto fijado con candado: {id, unitId, date, start, minutes}. Úsalo solo si te pido algo a una hora exacta.
   - units[]: unidades de estudio {id, subjectId, title, minutes, phase, order, dependsOn[], place?, optional, cutRank, cut, doneMinutes}.
     - doneMinutes = minutos ya hechos. Si te digo que he hecho algo, súmalo ahí.
+  - checks{fecha}{clave}: lo marcado en la pantalla Hoy, {status:"hecha"|"medias"|"no", missing?, minutes, unitId, start}. La clave es "fecha-minuto-unidad", por ejemplo "2026-12-21-565-ppt-t1".
+    - Si te digo que HOY no he hecho algo, márcalo ahí como "no" y pon replanAt{hoy} = minuto actual: la app lo recoloca sola.
   - logs{fecha}: balance de la noche {date, crooked, closed:true, plannedMinutes, studiedMinutes, note, items:[]}.
     - Si un día no estudié, pon studiedMinutes 0 y una nota.
   - subjects[] (asignaturas y exámenes), periods[], recurring[] (Anki), settings, checks, weekTests: no los toques salvo que te lo pida.

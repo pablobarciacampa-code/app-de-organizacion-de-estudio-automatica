@@ -274,3 +274,63 @@ describe('aviso de que no cabe', () => {
     expect(plan.cutSuggestions).toHaveLength(0);
   });
 });
+
+describe('replanificar en el momento con lo marcado hoy', () => {
+  const firstToday = (s: AppState) => day(generatePlan(s, TODAY), TODAY).items.find((i) => i.kind === 'unidad')!;
+  const mark = (s: AppState, i: PlanItem, c: AppState['checks'][string][string], at?: number): AppState => ({
+    ...s,
+    checks: { ...s.checks, [TODAY]: { ...(s.checks[TODAY] ?? {}), [i.key]: { ...c, minutes: i.end - i.start, unitId: i.unitId, start: i.start } } },
+    replanAt: at == null ? s.replanAt : { ...(s.replanAt ?? {}), [TODAY]: at },
+  });
+
+  it('«No hecha» vuelve a poner la unidad, no en ese hueco, y lo que depende de ella va detrás', () => {
+    const s = roomyState();
+    const a = firstToday(s);
+    const s2 = mark(s, a, { status: 'no' }, a.end);
+    const p = generatePlan(s2, TODAY);
+    const again = unitItems(p).find((i) => i.unitId === a.unitId)!;
+    expect(again.date === TODAY ? again.start >= a.end : true).toBe(true);
+    expect(again.key).not.toBe(a.key);
+    for (const u of s.units.filter((x) => x.dependsOn.includes(a.unitId!))) {
+      const st = firstStart(p, u.id);
+      if (st) expect(st >= pos(again, again.start)).toBe(true);
+    }
+  });
+
+  it('«A medias» deja fijo lo hecho y vuelve a colocar solo lo que falta', () => {
+    const s = roomyState();
+    const a = firstToday(s);
+    const len = a.end - a.start;
+    const s2 = mark(s, a, { status: 'medias', missing: 20 }, a.end);
+    const p = generatePlan(s2, TODAY);
+    const done = day(p, TODAY).items.find((i) => i.key === a.key)!;
+    expect(done.virtual).toBe(true);
+    expect(done.end - done.start).toBe(len - 20);
+    const total = s.units.find((u) => u.id === a.unitId)!.minutes;
+    expect(minutesOf(p, a.unitId!)).toBe(total);
+  });
+
+  it('«Hecha» no cambia el plan', () => {
+    const s = roomyState();
+    const a = firstToday(s);
+    const before = unitItems(generatePlan(s, TODAY)).map((i) => `${i.date} ${i.start} ${i.unitId}`);
+    const after = unitItems(generatePlan(mark(s, a, { status: 'hecha' }), TODAY)).map((i) => `${i.date} ${i.start} ${i.unitId}`);
+    expect(after).toEqual(before);
+  });
+
+  it('tras replanificar no se coloca nada antes de esa hora y lo no marcado vuelve a la lista', () => {
+    const s = { ...roomyState(), replanAt: { [TODAY]: toMin('17:00') } };
+    const today = day(generatePlan(s, TODAY), TODAY).items.filter((i) => i.kind === 'unidad');
+    for (const i of today) expect(i.start).toBeGreaterThanOrEqual(toMin('17:00'));
+  });
+
+  it('al cerrar el balance cuenta lo hecho una sola vez', () => {
+    const s = roomyState();
+    const a = firstToday(s);
+    const s2 = mark(s, a, { status: 'medias', missing: 20 }, a.end);
+    const d = day(generatePlan(s2, TODAY), TODAY);
+    const v = d.items.find((i) => i.key === a.key)!;
+    const closed = closeDay(s2, d, [{ key: v.key, doneMinutes: v.end - v.start }], 60);
+    expect(closed.units.find((u) => u.id === a.unitId)!.doneMinutes).toBe(a.end - a.start - 20);
+  });
+});

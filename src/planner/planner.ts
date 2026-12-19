@@ -1,7 +1,8 @@
 // Algoritmo de planificación: funciones puras que reciben el estado y devuelven el plan.
-import { addDays, dateRange, diffDays, toMin, weekday, type ISODate } from './dates';
+import { addDays, dateRange, diffDays, toHHMM, toMin, weekday, type ISODate } from './dates';
 import type {
   AppState, CutSuggestion, DayMode, Place, Plan, PlanDay, PlanItem, StudySlot, Subject, SubjectStat, Unit, WeekSet,
+  Pin,
 } from './types';
 
 export const EXAM_DURATION = 120;
@@ -132,7 +133,7 @@ function buildFrames(state: AppState, from: ISODate, to: ISODate): Frame[] {
 
 // ---------- planificador ----------
 
-export function generatePlan(state: AppState, today: ISODate): Plan {
+function planCore(state: AppState, today: ISODate): Plan {
   const from = planStart(state, today);
   const active = state.subjects.filter((s) => s.examDate >= from);
   if (!active.length) return { from, to: from, days: [], stats: [], cutSuggestions: [] };
@@ -153,14 +154,14 @@ export function generatePlan(state: AppState, today: ISODate): Plan {
   const depsOk = (u: Unit, pos: number) =>
     u.dependsOn.every((d) => !unitById.has(d) || (finishAt.has(d) && finishAt.get(d)! <= pos));
 
-  const take = (u: Unit, minutes: number, f: Frame, start: number, place: Place, placeName?: string, pinId?: string) => {
+  const take = (u: Unit, minutes: number, f: Frame, start: number, place: Place, placeName?: string, pin?: Pin) => {
     const left = (rem.get(u.id) ?? 0) - minutes;
     rem.set(u.id, left);
     if (left === 0) finishAt.set(u.id, f.idx * DAY + start + minutes);
     f.items.push({
-      key: pinId ? `${f.date}-pin-${pinId}` : `${f.date}-${start}-${u.id}`, date: f.date, start, end: start + minutes,
+      key: pin ? (pin.key ?? `${f.date}-pin-${pin.id}`) : `${f.date}-${start}-${u.id}`, date: f.date, start, end: start + minutes,
       kind: 'unidad', title: u.title, subjectId: u.subjectId || undefined, unitId: u.id, finishesUnit: left === 0,
-      place, placeName, pinId,
+      place, placeName, pinId: pin && !pin.virtual ? pin.id : undefined, virtual: pin?.virtual || undefined,
     });
   };
 
@@ -175,7 +176,7 @@ export function generatePlan(state: AppState, today: ISODate): Plan {
     if (m <= 0) continue;
     const slot = f.slots.find((s) => p.start >= s.start && p.start < s.end);
     const place = slot?.place ?? placesOf(state, u)[0];
-    take(u, m, f, p.start, place, slot?.placeName, p.id);
+    take(u, m, f, p.start, place, slot?.placeName, p);
     f.free = subtract(f.free, p.start, p.start + m).map((s) => ({ ...s, cursor: s.start }));
   }
 
@@ -416,4 +417,63 @@ export function unitFinishDates(plan: Plan): Map<string, ISODate> {
   const m = new Map<string, ISODate>();
   for (const d of plan.days) for (const i of d.items) if (i.unitId && i.finishesUnit) m.set(i.unitId, d.date);
   return m;
+}
+
+// ---------- replanificar en el momento con lo marcado hoy ----------
+
+const VIRTUAL = 'v-';
+
+/** Lee la hora y la unidad de la clave de un bloque de estudio («AAAA-MM-DD-minuto-unidad»). */
+export function parseItemKey(date: ISODate, key: string): { start: number; unitId: string } | null {
+  if (!key.startsWith(date + '-')) return null;
+  const m = /^(\d+)-(.+)$/.exec(key.slice(date.length + 1));
+  return m ? { start: Number(m[1]), unitId: m[2] } : null;
+}
+
+/**
+ * Plan de estudio. Si hoy no está cerrado, tiene en cuenta en el momento lo marcado hoy:
+ * - Hecha / A medias: lo hecho queda fijo donde estaba y solo se vuelve a colocar lo que falta.
+ * - No hecha: la unidad vuelve a la lista y se coloca de nuevo, nunca en ese mismo hueco.
+ * - Tras «No hecha», «A medias» o «Replanificar», nada se coloca antes de esa hora (state.replanAt).
+ */
+export function generatePlan(state: AppState, today: ISODate): Plan {
+  const base = planCore(state, today);
+  if (base.from !== today) return base;
+  const checks = state.checks?.[today] ?? {};
+  const cutoff = state.replanAt?.[today];
+  const keys = Object.keys(checks);
+  if (!keys.length && cutoff == null) return base;
+
+  const baseItems = new Map((base.days[0]?.items ?? []).map((i) => [i.key, i]));
+  const units = new Map(state.units.map((u) => [u.id, u]));
+  const pins: Pin[] = [];
+  const blocks: AppState['schedule'] = [];
+  const wd = weekday(today);
+  const block = (id: string, start: number, end: number) => {
+    if (end > start) blocks.push({ id: VIRTUAL + id, weekday: wd, start: toHHMM(start), end: toHHMM(end), kind: 'fijo', label: '', sets: ['clase', 'vacaciones'], from: today, until: today });
+  };
+  for (const key of keys) {
+    const c = checks[key];
+    const k = parseItemKey(today, key);
+    if (!k || !units.has(k.unitId)) continue; // fijos, Anki, exámenes, trozos con candado…
+    const bi = baseItems.get(key);
+    const full = c.minutes ?? (bi ? bi.end - bi.start : 0);
+    if (full <= 0) continue;
+    const done = c.status === 'hecha' ? full : c.status === 'medias' ? Math.max(0, full - (c.missing ?? 0)) : 0;
+    if (done > 0) pins.push({ id: VIRTUAL + key, key, unitId: k.unitId, date: today, start: k.start, minutes: done, virtual: true });
+    if (c.status !== 'hecha') block(key, k.start, k.start + full); // ese hueco ya no sirve para esa tarea
+  }
+  if (cutoff != null) block('antes', 0, cutoff);
+  if (!pins.length && !blocks.length) return base;
+
+  const plan = planCore({ ...state, pins: [...pins, ...state.pins], schedule: [...state.schedule, ...blocks] }, today);
+  for (const d of plan.days) {
+    if (d.date !== today) continue;
+    d.items = d.items.filter((i) => !i.key.startsWith(`${today}-fijo-${VIRTUAL}`));
+    for (const i of d.items) {
+      const bi = i.virtual ? baseItems.get(i.key) : undefined;
+      if (bi) { i.place = bi.place; i.placeName = bi.placeName; } // el sitio donde se hizo
+    }
+  }
+  return plan;
 }
