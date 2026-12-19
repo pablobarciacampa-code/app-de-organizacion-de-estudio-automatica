@@ -5,6 +5,7 @@ import { todayLocal } from './planner/dates';
 import { loadLocal, saveState } from './db';
 import { seedState } from './planner/seed';
 import { Cloud, type SyncStatus } from './cloud';
+import { DialogHost } from './dialog';
 
 interface Store {
   state: AppState;
@@ -79,6 +80,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={{ state, update, replace, plan, today, toast, sync }}>
       {children}
+      <DialogHost />
       {msg && (
         <div className="fixed inset-x-0 bottom-24 z-50 mx-auto w-fit max-w-[90vw] rounded-xl bg-slate-900 px-5 py-3 text-white shadow-lg">{msg}</div>
       )}

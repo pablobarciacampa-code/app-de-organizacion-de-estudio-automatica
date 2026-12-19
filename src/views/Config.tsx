@@ -8,6 +8,7 @@ import {
 } from '../planner/types';
 import { exportICS, exportJSON, exportPDF, importJSON } from '../export/exporters';
 import { Btn } from '../ui';
+import { ask, notify } from '../dialog';
 
 const input = 'rounded-lg border border-slate-300 px-2 py-1 bg-white';
 const uid = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -66,13 +67,13 @@ function Datos() {
           if (!f) return;
           try {
             const s = await importJSON(f);
-            if (confirm('Esto sustituye todos los datos actuales por los de la copia. ¿Seguir?')) { replace(s); toast('Copia importada'); }
-          } catch (err) { alert((err as Error).message); }
+            if (await ask('Esto sustituye todos los datos actuales por los de la copia. ¿Seguir?', 'Sí, importar')) { replace(s); toast('Copia importada'); }
+          } catch (err) { await notify((err as Error).message); }
           e.target.value = '';
         }} />
       </div>
-      <Btn variant="danger" onClick={() => {
-        if (confirm('Se borrarán tus marcas, balances y cambios y se volverá a los datos de partida. ¿Seguir? (Haz antes una copia si la quieres.)')) {
+      <Btn variant="danger" onClick={async () => {
+        if (await ask('Se borrarán tus marcas, balances y cambios y se volverá a los datos de partida. ¿Seguir? (Haz antes una copia si la quieres.)', 'Sí, volver al principio')) {
           replace(seedState()); toast('Datos de partida restaurados');
         }
       }}>Volver a los datos de partida</Btn>
@@ -102,8 +103,8 @@ function Asignaturas() {
           <Field label="Material"><input className={input} value={sub.material} onChange={(e) => set(sub.id, { material: e.target.value })} /></Field>
           <Field label="Color"><input type="color" className="h-10 w-20" value={sub.color} onChange={(e) => set(sub.id, { color: e.target.value })} /></Field>
           <div className="sm:col-span-2">
-            <Btn variant="danger" onClick={() => {
-              if (confirm(`¿Borrar ${sub.name} y todas sus unidades?`)) update((s) => ({ ...s, subjects: s.subjects.filter((x) => x.id !== sub.id), units: s.units.filter((u) => u.subjectId !== sub.id) }));
+            <Btn variant="danger" onClick={async () => {
+              if (await ask(`¿Borrar ${sub.name} y todas sus unidades?`, 'Sí, borrar')) update((s) => ({ ...s, subjects: s.subjects.filter((x) => x.id !== sub.id), units: s.units.filter((u) => u.subjectId !== sub.id) }));
             }}>Borrar asignatura</Btn>
           </div>
         </div>
@@ -165,7 +166,7 @@ function Unidades() {
             </div>
             <div className="mt-2 flex items-center justify-between text-xs text-slate-400">
               <span>id: {u.id}</span>
-              <button className="text-red-700" onClick={() => { if (confirm(`¿Borrar «${u.title}»?`)) update((s) => ({ ...s, units: s.units.filter((x) => x.id !== u.id), pins: s.pins.filter((p) => p.unitId !== u.id) })); }}>Borrar</button>
+              <button className="text-red-700" onClick={async () => { if (await ask(`¿Borrar «${u.title}»?`, 'Sí, borrar')) update((s) => ({ ...s, units: s.units.filter((x) => x.id !== u.id), pins: s.pins.filter((p) => p.unitId !== u.id) })); }}>Borrar</button>
             </div>
           </div>
         ))}
