@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Hoy from './views/Hoy';
 import Semana from './views/Semana';
+import Calendario from './views/Calendario';
 import Asignaturas from './views/Asignaturas';
 import Objetivos from './views/Objetivos';
 import Progreso from './views/Progreso';
@@ -9,6 +10,7 @@ import Config from './views/Config';
 const TABS = [
   { id: 'hoy', label: 'Hoy', mobile: 'Hoy', icon: '☀️', C: Hoy },
   { id: 'semana', label: 'Semana', mobile: 'Semana', icon: '🗓️', C: Semana },
+  { id: 'calendario', label: 'Calendario', mobile: 'Mes', icon: '📅', C: Calendario },
   { id: 'asignaturas', label: 'Asignaturas', mobile: 'Materias', icon: '📚', C: Asignaturas },
   { id: 'objetivos', label: 'Objetivos', mobile: 'Metas', icon: '🎯', C: Objetivos },
   { id: 'progreso', label: 'Progreso', mobile: 'Progreso', icon: '📈', C: Progreso },
@@ -47,10 +49,10 @@ export default function App() {
       <main className={`mx-auto px-4 py-4 ${tab === 'semana' ? 'max-w-7xl' : 'max-w-3xl'}`}>
         <Current />
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         {TABS.map((t) => (
-          <button key={t.id} onClick={() => go(t.id)} className={`flex min-w-0 flex-col items-center py-2 text-[11px] ${tab === t.id ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
-            <span className="text-xl" aria-hidden>{t.icon}</span><span className="w-full truncate text-center">{t.mobile}</span>
+          <button key={t.id} onClick={() => go(t.id)} className={`flex min-w-0 flex-col items-center py-2 text-[10px] tracking-tight ${tab === t.id ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
+            <span className="text-xl" aria-hidden>{t.icon}</span><span className="w-full truncate text-center text-[11px] tracking-tight">{t.mobile}</span>
           </button>
         ))}
       </nav>
